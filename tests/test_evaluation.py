@@ -234,6 +234,7 @@ def test_llm_filter_is_scored_against_every_labelled_shortlist_paper(store, conf
     assert (totals.papers, totals.passed, totals.true_positives, totals.relevant) == (3, 1, 1, 2)
     assert totals.rates() == {
         "papers": 3,
+        "relevant": 2,
         "passed": 1,
         "precision": 1.0,
         "recall": 0.5,

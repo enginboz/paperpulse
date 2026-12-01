@@ -138,6 +138,7 @@ class FilterCounts:
         rejected_irrelevant = self.papers - self.passed - (self.relevant - self.true_positives)
         return {
             "papers": self.papers,
+            "relevant": self.relevant,
             "passed": self.passed,
             "precision": self.true_positives / self.passed if self.passed else None,
             "recall": self.true_positives / self.relevant if self.relevant else None,

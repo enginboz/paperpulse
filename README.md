@@ -7,6 +7,16 @@ PaperPulse finds the few new papers worth your time. It pulls recent literature 
 
 It runs as a one-shot command on your laptop. There is no server to keep alive, and with the default local LLM no data leaves your machine apart from the PubMed queries.
 
+## Results at a glance
+
+Every ranking stage is measured against papers I judged by hand, from title and abstract only, the same information the system sees.
+
+![Share of the weekly top 3 picks that were worth reading, per pipeline stage](docs/img/stages.png)
+
+![How often each LLM's relevance filter agrees with my judgement](docs/img/models.png)
+
+A 4B model on a 4 GB consumer GPU agrees with my judgement more often than a 120B model in the cloud, which rejects more than half of the relevant papers. Some models barely filter at all: their agreement is close to approving every paper. The sample is small; see [Evaluating the ranking](#evaluating-the-ranking) for the method, caveats and earlier results, and [the result file](evaluation/results/2026-12-01T143542.json) behind these charts. The charts are regenerated with `uv run --group docs python docs/charts.py`.
+
 ## How it works
 
 ```
