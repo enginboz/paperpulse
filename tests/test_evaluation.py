@@ -217,3 +217,33 @@ def test_report_flags_unlabelled_picks_of_any_variant(store, config, embedder):
     assert results[0].mean("judged") == 1.0
     report = format_report(results, k=1, n=12)
     assert "some top-ranked papers of hybrid, hybrid+fake-llm are unlabelled" in report
+
+
+def test_llm_filter_is_scored_against_every_labelled_shortlist_paper(store, config, embedder):
+    from paperpulse.evaluation import evaluation_record
+
+    seed_hl7_week(store, config)
+    label(store, "pmid:1", False)
+    label(store, "pmid:2", True)
+    label(store, "pmid:3", True)
+    # passes paper 2 (right), rejects paper 3 (wrong), rejects paper 1 (right)
+    llm = FakeLLM({"Interface engines": 5, "Knee surgery": 1, "HL": 2})
+
+    results = evaluate(store, config, embedder, llms=[llm], k=1)
+    totals = results[-1].filter_totals()
+    assert (totals.papers, totals.passed, totals.true_positives, totals.relevant) == (3, 1, 1, 2)
+    assert totals.rates() == {
+        "papers": 3,
+        "passed": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "agreement": 2 / 3,
+    }
+    assert results[0].filter_totals() is None  # retrieval-only variants have no filter
+
+    record = evaluation_record(results, config, [llm], "", 1, False)
+    assert record["summary"]["hybrid+fake-llm"]["filter"]["recall"] == 0.5
+    assert "filter" not in record["summary"]["dense"]
+    report = format_report(results, k=1, n=12)
+    assert "LLM filter on the labelled shortlist papers" in report
+    assert "1/3" in report and " 50%" in report

@@ -109,6 +109,42 @@ class WindowScore:
     """Ids of the papers this variant would show, so a result can be checked paper by paper."""
     shortlist: list[str] = field(default_factory=list)
     """Ids of its top n, the LLM shortlist; recall is computed over these."""
+    filter: "FilterCounts | None" = None
+    """LLM variants only: how the relevance threshold sorted the labelled shortlist."""
+
+
+@dataclass
+class FilterCounts:
+    """
+    The LLM's relevance threshold treated as a classifier of the labelled
+    shortlist papers. P@k rests on a handful of picks per week; this uses every
+    shortlisted paper with a label, so it separates models with far less noise.
+    """
+
+    papers: int = 0
+    passed: int = 0
+    true_positives: int = 0
+    relevant: int = 0
+
+    def __add__(self, other: "FilterCounts") -> "FilterCounts":
+        return FilterCounts(
+            self.papers + other.papers,
+            self.passed + other.passed,
+            self.true_positives + other.true_positives,
+            self.relevant + other.relevant,
+        )
+
+    def rates(self) -> dict[str, float | None]:
+        rejected_irrelevant = self.papers - self.passed - (self.relevant - self.true_positives)
+        return {
+            "papers": self.papers,
+            "passed": self.passed,
+            "precision": self.true_positives / self.passed if self.passed else None,
+            "recall": self.true_positives / self.relevant if self.relevant else None,
+            "agreement": (self.true_positives + rejected_irrelevant) / self.papers
+            if self.papers
+            else None,
+        }
 
 
 @dataclass
@@ -121,6 +157,11 @@ class VariantResult:
     def mean(self, attr: str) -> float | None:
         values = [v for w in self.windows if (v := getattr(w, attr)) is not None]
         return mean(values) if values else None
+
+    def filter_totals(self) -> FilterCounts | None:
+        """Pooled over all windows, so each labelled paper counts once."""
+        counts = [w.filter for w in self.windows if w.filter is not None]
+        return sum(counts, FilterCounts()) if counts else None
 
 
 def evaluation_windows(
@@ -191,6 +232,22 @@ def evaluate(
                 key = cache_key(variant_llm, config.profile)
                 cached = store.get_assessments(ranking.shortlist_ids, key)
                 assessed = len(cached) / len(ranking.shortlist)
+            filter_counts = None
+            if variant_llm is not None:
+                judged_by_llm = [
+                    (p.id, s.assessment.relevance)
+                    for p, s in ranking.shortlist
+                    if p.id in labels and s.assessment
+                ]
+                filter_counts = FilterCounts(
+                    papers=len(judged_by_llm),
+                    passed=sum(r >= config.llm.min_relevance for _, r in judged_by_llm),
+                    true_positives=sum(
+                        r >= config.llm.min_relevance and pid in relevant
+                        for pid, r in judged_by_llm
+                    ),
+                    relevant=sum(pid in relevant for pid, _ in judged_by_llm),
+                )
             result.windows.append(
                 WindowScore(
                     start=start,
@@ -205,6 +262,7 @@ def evaluate(
                     assessed=assessed,
                     top=top,
                     shortlist=reached,
+                    filter=filter_counts,
                 )
             )
     return results
@@ -231,6 +289,19 @@ def format_report(results: list[VariantResult], k: int, n: int, cached_only: boo
             f"{r.name:<{width}} {pct(r.mean('precision')):>6} {pct(r.mean('recall')):>6} "
             f"{pct(r.mean('judged')):>7}"
         )
+    filtered = [(r, t) for r in results if not r.unavailable and (t := r.filter_totals())]
+    if filtered:
+        lines += [
+            "",
+            "LLM filter on the labelled shortlist papers:",
+            f"{'variant':<{width}} {'passes':>9} {'prec':>6} {'recall':>7} {'agree':>6}",
+        ]
+        for r, totals in filtered:
+            prec, rec, agree = (totals.rates()[m] for m in ("precision", "recall", "agreement"))
+            lines.append(
+                f"{r.name:<{width}} {totals.passed:>4}/{totals.papers:<4} "
+                f"{pct(prec):>6} {pct(rec):>7} {pct(agree):>6}"
+            )
     llm_rows = [r for r in results if r.mean("assessed") is not None]
     for r in llm_rows:
         if (cov := r.mean("assessed")) < 1:
@@ -314,7 +385,10 @@ def evaluation_record(
         "summary": {
             r.name: None
             if r.unavailable
-            else {m: r.mean(m) for m in ("precision", "recall", "judged")}
+            else {
+                **{m: r.mean(m) for m in ("precision", "recall", "judged")},
+                **({"filter": totals.rates()} if (totals := r.filter_totals()) else {}),
+            }
             for r in results
         },
         "windows": [
