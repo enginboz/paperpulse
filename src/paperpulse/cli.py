@@ -131,6 +131,11 @@ def _history(store: Store, run: str | None) -> int:
 
 
 def _read(store: Store, run: str | None, extras: bool) -> int:
+    if run and Path(run).is_file():
+        # A digest written by `select -o`, e.g. a preview that was never saved.
+        digest = Digest.model_validate_json(Path(run).read_text())
+        print(format_reading_list(digest, extras=extras, feedback=store.get_feedback()))
+        return 0
     runs = store.all_runs()
     if not runs:
         print("No saved digests yet. `paperpulse run` creates one.")
@@ -315,7 +320,11 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("schema", help="print the digest JSON schema")
 
     read = commands.add_parser("read", help="show a digest as a reading list with links")
-    read.add_argument("run", nargs="?", help="a date (YYYY-MM-DD) or run id (default: latest)")
+    read.add_argument(
+        "run",
+        nargs="?",
+        help="a date (YYYY-MM-DD), a run id, or a digest JSON file (default: latest)",
+    )
     read.add_argument(
         "--top-only", action="store_true", help="hide other papers the LLM rated 4 or 5"
     )

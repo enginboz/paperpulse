@@ -105,3 +105,19 @@ def test_reading_list_shows_feedback_already_given(store, config, embedder):
     assert "your feedback: 👍 worth reading: great" in text
     assert "your feedback: 👎 not worth it" in text
     assert "your feedback" not in format_reading_list(digest)
+
+
+def test_cli_reads_a_digest_file_that_was_never_saved(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "SentenceTransformerEmbedder", lambda _: FakeEmbedder())
+    config = tmp_path / "paperpulse.toml"
+    config.write_text('[profile]\ntopics = ["fhir"]\n[llm]\nenabled = false\n')
+    db = tmp_path / "pp.db"
+    s = Store(db)
+    s.upsert_papers([make_paper(1, title="FHIR preview", abstract="fhir", added=date.today())])
+    s.close()
+    base = ["-c", str(config), "--db", str(db)]
+    out = tmp_path / "preview.json"
+
+    assert cli.main([*base, "select", "--no-record", "-o", str(out)]) == 0
+    assert cli.main([*base, "read", str(out)]) == 0
+    assert "1. FHIR preview" in capsys.readouterr().out

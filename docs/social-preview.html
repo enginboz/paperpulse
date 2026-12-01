@@ -1,0 +1,52 @@
+<!doctype html>
+<!--
+  GitHub social preview (1280x640), also shown by LinkedIn for links to the repo.
+  Render:  google-chrome --headless=new --hide-scrollbars --window-size=1280,640 \
+             --screenshot=docs/img/social-preview.png docs/social-preview.html
+  Upload:  repository Settings > General > Social preview.
+  The numbers come from evaluation/results/2026-12-01T143542.json; update them
+  together with the README when a new evaluation replaces it.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body { background: #0e1117; font-family: "DejaVu Sans", sans-serif; color: #e6edf3; position: relative; }
+  .circle { position: absolute; border-radius: 50%; }
+  .c1 { width: 440px; height: 440px; left: 900px; top: -140px; background: #152a22; }
+  .c2 { width: 300px; height: 300px; left: -80px; top: 420px; background: #131c24; }
+  .wrap { position: absolute; left: 84px; top: 70px; right: 84px; }
+  .tag { font-size: 21px; color: #3fa56b; letter-spacing: .5px; }
+  h1 { margin: 10px 0 0; font-size: 84px; line-height: 1; }
+  .sub { margin-top: 14px; font-size: 30px; color: #8b98a8; }
+  .finding { margin-top: 46px; font-size: 27px; line-height: 1.45; max-width: 1000px; }
+  .finding b { color: #ffffff; }
+  .bars { margin-top: 26px; width: 760px; }
+  .row { display: flex; align-items: center; margin: 12px 0; font-size: 19px; color: #8b98a8; }
+  .row .name { width: 300px; }
+  .row .bar { height: 22px; background: #6b7280; }
+  .row.best .bar { background: #0aac23; }
+  .row.best .name { color: #e6edf3; }
+  .row .val { margin-left: 12px; color: #e6edf3; font-weight: bold; }
+  .foot { position: absolute; left: 84px; bottom: 44px; font-size: 19px; color: #8b98a8; }
+  .pill { position: absolute; right: 84px; bottom: 34px; padding: 11px 40px; border-radius: 24px; background: #16532f; color: #4ad07f; font-size: 20px; }
+</style>
+</head>
+<body>
+  <div class="circle c1"></div>
+  <div class="circle c2"></div>
+  <div class="wrap">
+    <div class="tag">{ medical · nlp · ai }</div>
+    <h1>PaperPulse</h1>
+    <div class="sub">Finds the new papers worth your time, and measures how well it does</div>
+    <div class="finding">Agreement with my own relevance judgements:</div>
+    <div class="bars">
+      <div class="row best"><span class="name">Qwen3 4B · local GPU</span><span class="bar" style="width:308px"></span><span class="val">77%</span></div>
+      <div class="row"><span class="name">gpt-oss 120B · cloud</span><span class="bar" style="width:256px"></span><span class="val">64%</span></div>
+    </div>
+  </div>
+  <div class="foot">Hybrid search + LLM assessment · evaluated on hand-labelled PubMed papers</div>
+  <div class="pill">Physician-built</div>
+</body>
+</html>
