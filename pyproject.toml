@@ -1,6 +1,6 @@
 [project]
 name = "paperpulse"
-version = "2.0.0.dev0"
+version = "2.0.0"
 description = "Surface the most relevant new papers for your research interests"
 authors = [{ name = "Engin Boz" }]
 readme = "README.md"
