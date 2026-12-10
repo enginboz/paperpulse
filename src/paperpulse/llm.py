@@ -48,10 +48,22 @@ class OllamaLLM:
 
     # A complete assessment is ~150 tokens. Small models occasionally loop under
     # schema-constrained decoding and would otherwise write until the timeout.
+    # Thinking text counts towards the limit, so thinking mode gets more room.
     MAX_OUTPUT_TOKENS = 512
+    MAX_OUTPUT_TOKENS_THINKING = 2048
 
-    def __init__(self, model: str, base_url: str, client: httpx.Client | None = None):
-        self.name = model
+    def __init__(
+        self,
+        model: str,
+        base_url: str,
+        client: httpx.Client | None = None,
+        think: bool | None = None,
+    ):
+        self.model = model
+        self.think = think
+        # Thinking changes the answers, so each mode gets its own name and cache.
+        self.name = model + {True: "@think", False: "@nothink", None: ""}[think]
+        self.max_tokens = self.MAX_OUTPUT_TOKENS_THINKING if think else self.MAX_OUTPUT_TOKENS
         self.base_url = base_url.rstrip("/")
         self.client = client or httpx.Client(timeout=300)
 
@@ -60,14 +72,15 @@ class OllamaLLM:
             response = self.client.post(
                 f"{self.base_url}/api/chat",
                 json={
-                    "model": self.name,
+                    "model": self.model,
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
                     ],
                     "format": output.model_json_schema(),
                     "stream": False,
-                    "options": {"temperature": 0, "num_predict": self.MAX_OUTPUT_TOKENS},
+                    "options": {"temperature": 0, "num_predict": self.max_tokens},
+                    **({"think": self.think} if self.think is not None else {}),
                 },
             )
         except httpx.ConnectError as e:
@@ -82,7 +95,10 @@ class OllamaLLM:
         response.raise_for_status()
         data = response.json()
         if data.get("done_reason") == "length":
-            raise ValueError(f"{self.name} hit the {self.MAX_OUTPUT_TOKENS}-token output limit")
+            raise ValueError(
+                f"{self.name} hit the {self.max_tokens}-token output limit "
+                "(for a model that thinks by default, set [llm] think = false)"
+            )
         return output.model_validate(json.loads(data["message"]["content"]))
 
 
@@ -302,4 +318,4 @@ def create_llm(config: LLMConfig) -> LLM:
         return AnthropicLLM(config.resolved_model, config.effort)
     if config.provider == "groq":
         return GroqLLM(config.resolved_model, config.effort)
-    return OllamaLLM(config.resolved_model, config.base_url)
+    return OllamaLLM(config.resolved_model, config.base_url, think=config.think)

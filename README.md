@@ -88,6 +88,7 @@ paperpulse label                    # rate a pool of papers from title and abstr
 paperpulse eval                     # compare ranking variants against your labels
 paperpulse eval --models mistral llama3.2   # compare LLMs on the same labels
 paperpulse eval --models ollama:qwen3:4b-instruct groq:openai/gpt-oss-120b   # across providers
+paperpulse eval --models qwen3:8b@nothink qwen3:8b@think   # a hybrid model with and without thinking
 paperpulse eval --no-llm            # retrieval variants only, in seconds
 paperpulse eval --no-save           # quick check without writing a result file
 paperpulse labels export labels.jsonl

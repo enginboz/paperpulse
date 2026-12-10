@@ -100,6 +100,7 @@ def test_ollama_sends_schema_and_parses_content():
     assert result == Assessment(**VALID)
     assert sent["format"] == Assessment.model_json_schema()
     assert sent["options"] == {"temperature": 0, "num_predict": OllamaLLM.MAX_OUTPUT_TOKENS}
+    assert "think" not in sent  # unset: the model's own default
     assert [m["role"] for m in sent["messages"]] == ["system", "user"]
 
 
@@ -361,3 +362,41 @@ def test_groq_gives_up_when_more_reasoning_does_not_help():
     failure = httpx.Response(400, text='{"error": {"code": "json_validate_failed"}}')
     with pytest.raises(ValueError, match="no valid JSON \\(effort medium\\)"):
         _groq(lambda _: failure).complete("s", "u", Assessment)
+
+
+@pytest.mark.parametrize(
+    "think, name, num_predict",
+    [
+        (False, "qwen3:8b@nothink", OllamaLLM.MAX_OUTPUT_TOKENS),
+        (True, "qwen3:8b@think", OllamaLLM.MAX_OUTPUT_TOKENS_THINKING),
+    ],
+)
+def test_ollama_thinking_mode_is_sent_and_named(think, name, num_predict):
+    sent = {}
+
+    def handler(request):
+        sent.update(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": json.dumps(VALID)}})
+
+    llm = OllamaLLM(
+        "qwen3:8b",
+        "http://srv",
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+        think=think,
+    )
+    llm.complete("s", "u", Assessment)
+    assert llm.name == name
+    assert (sent["model"], sent["think"], sent["options"]["num_predict"]) == (
+        "qwen3:8b",
+        think,
+        num_predict,
+    )
+    assert create_llm(LLMConfig(model="qwen3:8b", think=think)).name == name
+
+
+def test_think_suffix_in_eval_model_specs():
+    from paperpulse.cli import _think_suffix
+
+    assert _think_suffix("qwen3:8b@think", None) == ("qwen3:8b", True)
+    assert _think_suffix("qwen3:8b@nothink", True) == ("qwen3:8b", False)
+    assert _think_suffix("mistral", False) == ("mistral", False)

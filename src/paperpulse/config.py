@@ -117,6 +117,11 @@ class LLM(BaseModel):
         "e.g. a Wake-on-LAN call; run when the server does not answer",
     )
     wake_timeout: int = Field(default=120, ge=0, description="Seconds to wait after waking")
+    think: bool | None = Field(
+        default=None,
+        description="Ollama only: switch a hybrid model's thinking mode on or off "
+        "(e.g. qwen3:8b); unset keeps the model's default",
+    )
     candidates: int = Field(default=12, description="How many dense-ranked papers the LLM assesses")
     min_relevance: int = Field(
         default=3, ge=1, le=5, description="Drop papers the LLM rates below this"

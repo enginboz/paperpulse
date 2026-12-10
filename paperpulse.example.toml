@@ -85,6 +85,9 @@ model = "mistral"
 # PaperPulse can wake it and wait up to wake_timeout seconds before giving up.
 # wake_command = "wakeonlan aa:bb:cc:dd:ee:ff"
 # wake_timeout = 120
+# Hybrid models such as qwen3:8b think before answering by default. That is
+# several times slower and can exceed the answer limit; switch it off here.
+# think = false
 
 # Cloud: open models hosted by Groq, e.g. gpt-oss-120b. Under a second per paper; only
 # public abstracts are sent. Requires GROQ_API_KEY. The free tier allows roughly 5

@@ -224,7 +224,9 @@ def _labels_and_eval(args: argparse.Namespace, store: Store, config: Config) -> 
         for spec in args.models or [config.llm.resolved_model]:
             model_config = config.model_copy(deep=True)
             provider, model = _model_spec(spec, config.llm.provider)
+            model, think = _think_suffix(model, config.llm.think)
             model_config.llm.provider, model_config.llm.model = provider, model
+            model_config.llm.think = think
             llms.append(_llm(model_config))
     k = args.k or config.selection.top
     results = evaluate(
@@ -258,6 +260,14 @@ def _model_spec(spec: str, default_provider: str) -> tuple[str, str]:
     """
     prefix, _, rest = spec.partition(":")
     return (prefix, rest) if prefix in PROVIDERS and rest else (default_provider, spec)
+
+
+def _think_suffix(model: str, default: bool | None) -> tuple[str, bool | None]:
+    """ "qwen3:8b@think" / "qwen3:8b@nothink" pick the thinking mode for one model."""
+    for suffix, think in (("@think", True), ("@nothink", False)):
+        if model.endswith(suffix):
+            return model.removesuffix(suffix), think
+    return model, default
 
 
 def _llm(config: Config) -> LLM:
