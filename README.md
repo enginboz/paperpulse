@@ -13,9 +13,9 @@ Every ranking stage is measured against papers I judged by hand, from title and 
 
 ![Share of the weekly top 3 picks that were worth reading, per pipeline stage](docs/img/stages.png)
 
-![How often each LLM's relevance filter agrees with my judgement](docs/img/models.png)
+![Share of the weekly top 3 picks that were worth reading, per LLM](docs/img/models.png)
 
-A 4B model on a 4 GB consumer GPU agrees with my judgement more often than a 120B model in the cloud, which rejects more than half of the relevant papers. Some models barely filter at all: their agreement is close to approving every paper. The sample is small; see [Evaluating the ranking](#evaluating-the-ranking) for the method, caveats and earlier results, and [the result file](evaluation/results/2026-12-01T143542.json) behind these charts. The charts are regenerated with `uv run --group docs python docs/charts.py`.
+Each stage earns its place: keyword search on top of embeddings, then an LLM that judges every shortlisted paper. For that last step a 4B model on a consumer GPU is enough. It lifts the top 3 from 21 to 25 relevant papers out of 30, as much as a 120B model in the cloud, and neither a larger local model nor a thinking mode does measurably better. See [Results so far](#results-so-far) for the numbers and their limits, and [the result file](evaluation/results/2026-12-10T195416.json) behind these charts. The charts are regenerated with `uv run --group docs python docs/charts.py`.
 
 ## How it works
 
@@ -34,7 +34,7 @@ select   time window ──▶ hard filters ──┬─▶ dense retrieval ─�
 - *Dense:* its highest cosine similarity to any one topic, using the biomedical embedding model [`S-PubMedBert-MS-MARCO`](https://huggingface.co/pritamdeka/S-PubMedBert-MS-MARCO). Taking the maximum instead of comparing against an averaged profile keeps niche interests from being drowned out by broad ones.
 - *Keyword:* its best BM25 score across topics, via SQLite FTS5 with stemming. Embeddings blur exact terms, and acronyms such as FHIR, HL7 or OMOP mean little to them. BM25 weighs rare terms heavily, so a paper that literally names one ranks high.
 
-The two rankings are merged with [reciprocal rank fusion](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf), which uses positions only, so similarity and BM25 scores never have to be put on one scale. On one week of real data, the keyword side pulled two papers into the LLM shortlist that embeddings had ranked 20th and 22nd (LLM-based pneumonia detection in radiology reports, and fact-checked medical question answering). The LLM rated both 5/5; one 5/5 paper that embeddings alone had kept (AI triage of vessel occlusion on CT) dropped out in exchange, so the shortlist gained one top-rated paper net. Over [four weeks of evaluation](#results-so-far), hybrid retrieval showed more relevant papers than dense (9 against 7 of 12 picks), though it did not reach more of them.
+The two rankings are merged with [reciprocal rank fusion](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf), which uses positions only, so similarity and BM25 scores never have to be put on one scale. On one week of real data, the keyword side pulled two papers into the LLM shortlist that embeddings had ranked 20th and 22nd (LLM-based pneumonia detection in radiology reports, and fact-checked medical question answering). The LLM rated both 5/5; one 5/5 paper that embeddings alone had kept (AI triage of vessel occlusion on CT) dropped out in exchange, so the shortlist gained one top-rated paper net. Over [ten weeks of evaluation](#results-so-far), hybrid retrieval showed more relevant papers than dense (21 against 17 of 30 picks), though it barely reached more of them (62% against 60% of the relevant papers in the shortlist).
 
 **An LLM judges each shortlisted paper on its own.** The best papers after fusion are assessed one at a time against a 1–5 rubric and your free-text preferences (for example, "original research over opinion pieces"). The model returns structured output: study type, a one-sentence rationale written before the score, and the relevance score. Judging papers individually, instead of asking for "the best 3 of these 20", keeps the task small enough for a local model, removes position bias, and makes every verdict cacheable and inspectable. Papers rated below a threshold are never shown, so a quiet week yields fewer picks rather than filler. If the LLM cannot be reached, the digest is ranked by retrieval alone, marked with `"llm_model": null`, and not saved, so its papers stay available for a run with the LLM.
 
@@ -81,7 +81,7 @@ Global options: `-c/--config` (default `./paperpulse.toml`), `--db` (default `$P
 
 ## Evaluating the ranking
 
-Every ranking decision in PaperPulse (mistral over llama3.2, hybrid over dense, the thresholds) should be backed by numbers, not by one week of eyeballing. The evaluation workflow makes that measurable against your own judgements:
+Every ranking decision in PaperPulse (which LLM, hybrid over dense, the thresholds) should be backed by numbers, not by one week of eyeballing. The evaluation workflow makes that measurable against your own judgements:
 
 ```bash
 paperpulse label                    # rate a pool of papers from title and abstract (y/n/skip/quit)
@@ -109,7 +109,36 @@ Rating only what a digest showed would also make the current ranking look perfec
 
 ### Results so far
 
-Four weeks of PubMed papers (19 Sep to 16 Oct 2026), 82 labelled papers of which 42 relevant, every top pick labelled. Source: [result file](evaluation/results/2026-10-16T200731.json), [label set](evaluation/labels.jsonl).
+Ten weeks of PubMed papers (19 Sep to 27 Nov 2026), 199 labelled papers of which 109 relevant, every top pick labelled. Six local models ran on an NVIDIA RTX 4060 (8 GB) through Ollama, entirely on the GPU; `gpt-oss-120b` ran on Groq. Source: [result file](evaluation/results/2026-12-10T195416.json), [label set](evaluation/labels.jsonl).
+
+| Variant | Top 3 relevant | Filter passes | Precision | Recall | Agreement | Time per paper |
+|---|---|---|---|---|---|---|
+| dense (embeddings only) | 17 of 30 | | | | | |
+| hybrid (+ BM25), no LLM | 21 of 30 | | | | | |
+| + `qwen3:4b-instruct` | 25 of 30 | 81 of 119 | 69% | 81% | 68% | 1.9 s |
+| + `qwen3:8b`, no thinking | 24 of 30 | 99 of 119 | 63% | 90% | 63% | 1.9 s |
+| + `qwen3:8b`, thinking | 26 of 30 | 102 of 119 | 64% | 94% | 66% | 9.6 s |
+| + `mistral` (7B) | 25 of 30 | 98 of 119 | 66% | 94% | 69% | 1.3 s |
+| + `llama3.1:8b` | 25 of 30 | 56 of 119 | 80% | 65% | 71% | 1.7 s |
+| + `gemma3:4b`¹ | 22 of 30 | 104 of 107 | 61% | 98% | 61% | 1.3 s |
+| + `gpt-oss-120b` (Groq) | 25 of 29² | 46 of 119 | 72% | 48% | 59% | cloud |
+
+The filter columns compare each model's verdict (relevance 3 or higher) with my labels on all 119 labelled papers of the shortlists, 69 of them relevant; a filter that passes everything would agree 58% of the time. ¹ `gemma3:4b` gave no valid answer for 12 papers, which are left out. ² In one week `gpt-oss-120b` approved only two papers.
+
+- **Hybrid retrieval beats embeddings alone**, 21 against 17 relevant picks of 30.
+- **Every working LLM improves on that**, to 24 to 26 of 30. A 4B model is enough; at this sample size no model is measurably better than another at picking the top 3.
+- **Bigger or thinking models do not help.** `qwen3:8b` with thinking is five times slower than without and not significantly better than the 4B model.
+- **The models differ in strictness, not in quality.** `gpt-oss-120b` is the strictest and rejects half of the relevant papers; `gemma3:4b` approves almost everything. As yes/no filters all models stay close to approving everything; their value lies in re-ordering the shortlist. In paired comparisons (exact McNemar test) no difference in agreement holds up once the 21 model pairs are accounted for.
+- **Retrieval remains the ceiling.** 62% of the relevant papers reach the shortlist of 12; the rest no model can pick.
+- **An earlier claim did not hold.** On five weeks, `qwen3:4b-instruct` agreed with the labels clearly more often than `gpt-oss-120b` (77% against 64%). On twice the labels the gap shrank to 68% against 59% and is not significant. This is why labelling continued.
+
+### Earlier results
+
+These evaluations ran on fewer labels and partly on other hardware. They are kept to show how the conclusions developed; their numbers are not directly comparable with the ten-week result (see the two caveats below).
+
+#### Four weeks, laptop CPU
+
+Four weeks of PubMed papers (19 Sep to 16 Oct 2026), 82 labelled papers of which 42 relevant. Source: [result file](evaluation/results/2026-10-16T200731.json).
 
 ```
 variant              P@3   R@12  judged
@@ -153,7 +182,7 @@ With 47 papers these differences are indicative rather than significant.
 | `qwen3:4b-instruct` (4 GB GPU) | 11 of 12 | 29 of 53 | 83% | 77% | 77% |
 | `gpt-oss-120b` (Groq) | 11 of 12 | 16 of 53 | 88% | 45% | 64% |
 
-Both pick almost only relevant papers, but `gpt-oss-120b` is far stricter: it rates most papers 2 and rejects more than half of the relevant ones, so the small local model agrees with the labels more often. The fifth week is left out of P@3 because papers that arrived after its labelling session are still unlabelled. At low reasoning effort, `gpt-oss-120b` occasionally returns no output for a paper; PaperPulse then retries that paper with medium effort.
+Both pick almost only relevant papers, but `gpt-oss-120b` is far stricter: it rates most papers 2 and rejects more than half of the relevant ones, so the small local model agrees with the labels more often. On ten weeks of labels this gap was no longer significant; see [Results so far](#results-so-far). The fifth week is left out of P@3 because papers that arrived after its labelling session are still unlabelled. At low reasoning effort, `gpt-oss-120b` occasionally returns no output for a paper; PaperPulse then retries that paper with medium effort.
 
 The earlier [two-week result](evaluation/results/2026-10-02T135101.json) is kept for reference, but its numbers are not directly comparable, for two reasons that are worth knowing:
 

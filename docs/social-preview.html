@@ -4,7 +4,7 @@
   Render:  google-chrome --headless=new --hide-scrollbars --window-size=1280,640 \
              --screenshot=docs/img/social-preview.png docs/social-preview.html
   Upload:  repository Settings > General > Social preview.
-  The numbers come from evaluation/results/2026-12-01T143542.json; update them
+  The numbers come from evaluation/results/2026-12-10T195416.json; update them
   together with the README when a new evaluation replaces it.
 -->
 <html>
@@ -20,15 +20,16 @@
   .tag { font-size: 21px; color: #3fa56b; letter-spacing: .5px; }
   h1 { margin: 10px 0 0; font-size: 84px; line-height: 1; }
   .sub { margin-top: 14px; font-size: 30px; color: #8b98a8; }
-  .finding { margin-top: 46px; font-size: 27px; line-height: 1.45; max-width: 1000px; }
+  .finding { margin-top: 40px; font-size: 27px; line-height: 1.45; max-width: 1000px; }
   .finding b { color: #ffffff; }
-  .bars { margin-top: 26px; width: 760px; }
+  .bars { margin-top: 26px; width: 900px; }
   .row { display: flex; align-items: center; margin: 12px 0; font-size: 19px; color: #8b98a8; }
-  .row .name { width: 300px; }
-  .row .bar { height: 22px; background: #6b7280; }
+  .row .name { width: 300px; flex-shrink: 0; }
+  .row .bar { height: 22px; background: #6b7280; flex-shrink: 0; }
   .row.best .bar { background: #0aac23; }
   .row.best .name { color: #e6edf3; }
-  .row .val { margin-left: 12px; color: #e6edf3; font-weight: bold; }
+  .row .val { white-space: nowrap; margin-left: 12px; color: #e6edf3; font-weight: bold; }
+  .note { margin-top: 18px; font-size: 21px; color: #8b98a8; }
   .foot { position: absolute; left: 84px; bottom: 44px; font-size: 19px; color: #8b98a8; }
   .pill { position: absolute; right: 84px; bottom: 34px; padding: 11px 40px; border-radius: 24px; background: #16532f; color: #4ad07f; font-size: 20px; }
 </style>
@@ -40,11 +41,13 @@
     <div class="tag">{ medical · nlp · ai }</div>
     <h1>PaperPulse</h1>
     <div class="sub">Finds the new papers worth your time, and measures how well it does</div>
-    <div class="finding">Agreement with my own relevance judgements:</div>
+    <div class="finding">Relevant papers among the weekly top 3, over 10 weeks:</div>
     <div class="bars">
-      <div class="row best"><span class="name">Qwen3 4B · local GPU</span><span class="bar" style="width:308px"></span><span class="val">77%</span></div>
-      <div class="row"><span class="name">gpt-oss 120B · cloud</span><span class="bar" style="width:256px"></span><span class="val">64%</span></div>
+      <div class="row"><span class="name">Embeddings only</span><span class="bar" style="width:251px"></span><span class="val">17 of 30</span></div>
+      <div class="row"><span class="name">+ keyword search</span><span class="bar" style="width:308px"></span><span class="val">21 of 30</span></div>
+      <div class="row best"><span class="name">+ Qwen3 4B · local GPU</span><span class="bar" style="width:367px"></span><span class="val">25 of 30</span></div>
     </div>
+    <div class="note">A 120B cloud model picks no better: 25 of 29</div>
   </div>
   <div class="foot">Hybrid search + LLM assessment · evaluated on hand-labelled PubMed papers</div>
   <div class="pill">Physician-built</div>

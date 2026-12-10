@@ -33,9 +33,13 @@ BACKING = {"facecolor": SURFACE, "edgecolor": "none", "pad": 2}
 
 # Model names as people know them, with size and where the model ran.
 MODEL_LABELS = {
-    "qwen3:4b-instruct": "Qwen3 4B · local 4 GB GPU",
+    "qwen3:4b-instruct": "Qwen3 4B · local GPU",
+    "qwen3:8b@nothink": "Qwen3 8B · local GPU",
+    "qwen3:8b@think": "Qwen3 8B thinking · local GPU",
+    "mistral": "Mistral 7B · local GPU",
+    "llama3.1:8b": "Llama 3.1 8B · local GPU",
+    "gemma3:4b": "Gemma 3 4B · local GPU",
     "openai/gpt-oss-120b": "gpt-oss 120B · Groq cloud",
-    "mistral": "Mistral 7B · laptop CPU",
     "llama3.2": "Llama 3.2 3B · laptop CPU",
     "llama3.2:3b": "Llama 3.2 3B · local 4 GB GPU",
     "phi4-mini:latest": "Phi-4-mini 3.8B · local 4 GB GPU",
@@ -115,61 +119,78 @@ def stages(record: dict, subtitle: str, out: Path) -> None:
 
 
 def models(record: dict, subtitle: str, out: Path) -> None:
-    rows = []
-    for name, summary in record["summary"].items():
-        if summary and "filter" in summary:
-            f = summary["filter"]
-            model = name.removeprefix("hybrid+")
-            rows.append((MODEL_LABELS.get(model, model), f))
-    if not rows:
+    llm_variants = [n for n in record["summary"] if n.startswith("hybrid+")]
+    if not llm_variants:
         return
-    rows.sort(key=lambda r: r[1]["agreement"])
-    best = rows[-1][0]
-    first = rows[0][1]
-    # A filter that passes every paper agrees with the labels exactly on the
-    # relevant ones: the bar a model has to clear to filter at all.
-    relevant_share = first["relevant"] / first["papers"]
+    # The configured model is the first one the evaluation was run with.
+    configured = llm_variants[0]
+    baseline_hits, baseline_shown = pooled_hits(record, "hybrid")
+    baseline = baseline_hits / baseline_shown
+    filters = {n: record["summary"][n].get("filter") for n in llm_variants}
+    full = max(f["papers"] for f in filters.values() if f)
+
+    rows = []
+    for name in llm_variants:
+        hits, shown = pooled_hits(record, name)
+        model = name.removeprefix("hybrid+")
+        label = MODEL_LABELS.get(model, model)
+        f = filters[name]
+        # A model that gave no valid answer for some papers is marked.
+        if f and f["papers"] < full:
+            label = label.replace(" · ", "* · ", 1)
+        rows.append((label, hits, shown, name, f))
+    rows.sort(key=lambda r: (r[1] / r[2], r[3] == configured))
 
     fig, ax = canvas(height=1.0 + 0.9 * len(rows))
-    for y, (label, f) in enumerate(rows):
-        bar(ax, y, f["agreement"], ACCENT if label == best else CONTEXT)
+    for y, (label, hits, shown, name, f) in enumerate(rows):
+        share = hits / shown
+        bar(ax, y, share, ACCENT if name == configured else CONTEXT)
         ax.text(-0.02, y, label, ha="right", va="center", fontsize=15, color=TEXT)
         ax.text(
-            f["agreement"] + 0.015,
+            share + 0.015,
             y + 0.12,
-            f"{f['agreement']:.0%}",
+            f"{hits} of {shown}",
             va="center",
             fontsize=15,
             color=TEXT,
             fontweight="bold",
             bbox=BACKING,
         )
-        ax.text(
-            f["agreement"] + 0.015,
-            y - 0.2,
-            f"keeps {f['passed']} of {f['papers']} · precision {f['precision']:.0%} · "
-            f"recall {f['recall']:.0%}",
-            va="center",
-            fontsize=11,
-            color=TEXT_2,
-            bbox=BACKING,
-        )
-    ax.axvline(relevant_share, color=TEXT_2, lw=1.5, ls=(0, (4, 4)), zorder=1)
+        if f:
+            ax.text(
+                share + 0.015,
+                y - 0.2,
+                f"keeps {f['passed']} of {f['papers']} · recall {f['recall']:.0%}",
+                va="center",
+                fontsize=11,
+                color=TEXT_2,
+                bbox=BACKING,
+            )
+    ax.axvline(baseline, color=TEXT_2, lw=1.5, ls=(0, (4, 4)), zorder=1)
     ax.text(
-        relevant_share,
+        baseline,
         len(rows) - 0.35,
-        f"approve everything: {relevant_share:.0%}",
+        f"without an LLM: {baseline:.0%}",
         ha="center",
         va="bottom",
         fontsize=11,
         color=TEXT_2,
+        bbox=BACKING,
     )
+    if any("*" in r[0] for r in rows):
+        fig.text(
+            0.02,
+            0.03,
+            "* gave no valid answer for some papers; those are left out",
+            fontsize=11,
+            color=TEXT_2,
+        )
     finish(
         ax,
         fig,
         len(rows),
-        "How often does the LLM agree with my judgement?",
-        f"Relevance filter vs my labels on {first['papers']} shortlisted papers · " + subtitle,
+        "Does a bigger LLM pick better papers?",
+        "Top 3 picks per week worth reading, by the model that judged the shortlist\n" + subtitle,
         out,
     )
 
